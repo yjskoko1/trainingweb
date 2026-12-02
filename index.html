@@ -368,6 +368,9 @@ function warmups(e,W,m){
 }
 /* ===== 1RM 기준 처방 (NSCA %1RM-횟수 표, ACSM 2009) ===== */
 var TMT={s:{comp:{pct:0.85,sets:3,min:3,max:5,tg:5,rest:180},iso:{pct:0.75,sets:3,min:8,max:10,tg:10,rest:90}},h:{comp:{pct:0.70,sets:4,min:8,max:12,tg:10,rest:120},iso:{pct:0.65,sets:3,min:10,max:15,tg:12,rest:75}}};
+var REPT={h:{8:{min:6,max:10,pct:0.75},10:{min:8,max:12,pct:0.70},12:{min:10,max:15,pct:0.65},15:{min:12,max:20,pct:0.60}},s:{3:{min:2,max:4,pct:0.88},5:{min:3,max:5,pct:0.85},8:{min:6,max:10,pct:0.78},10:{min:8,max:10,pct:0.75}}};
+function tmRepsOf(e,m){var mm=m==='s'?'s':'h',v=e&&e.tmReps&&e.tmReps[mm];return v&&REPT[mm][v]?+v:0}
+function tmT(e,m){var mm=m==='s'?'s':'h',T=Object.assign({},TMT[mm][isIso(e)?'iso':'comp']),r=tmRepsOf(e,mm);if(r){var o=REPT[mm][r];T.min=o.min;T.max=o.max;T.pct=o.pct;T.tg=r}var n=tmSetsOf(e,mm);if(n)T.sets=n;return T}
 var ISO_RE=/익스텐션|레그 ?컬|컬|레이즈|플라이|푸시 ?다운|킥백|크런치|카프|펙덱|풀오버|슈러그|리버스 ?플라이|페이스 ?풀|애덕션|어덕션|힙 ?어브|와이드 ?스쿼트 ?머신/;
 function isIso(e){if(e.cls==='iso')return true;if(e.cls==='comp'||e.cls==='core')return false;return ISO_RE.test(e.name||'')}
 /* 종목의 1RM: 최근 2번 운동(목적 상관없이) 중 더 좋은 날의 추정 1RM. 직접 계산해 넣은 값이 더 최근이면 그 값 */
@@ -380,8 +383,7 @@ function stepUp(e,w){if(isDumbbell(e)&&dbList().length)return snapDb(w,'up');var
 function stepDown(e,w){if(isDumbbell(e)&&dbList().length)return snapDb(w,'below');var l=wList(e);if(l.length)return snapList(l,w,'below');return Math.max(0,fix(w-(e.increment||2.5)))}
 function snapNear(e,w){if(isDumbbell(e)&&dbList().length)return snapDb(w,'near');var l=wList(e);if(l.length)return snapList(l,w,'near');return roundTo(w,e.increment||2.5)}
 function tmRx(e0,k){var tm=tm1RM(e0,k);if(!tm||!(tm.v>0))return null;
- var m=isPlain(e0)?'':modeOf(k),T=TMT[m==='s'?'s':'h'][isIso(e0)?'iso':'comp'],e=ec(e0,m),d=db.days[k],cus=d&&d.wo&&d.wo[e0.id]!=null,sl=sleepLv(k),why='1RM '+rmTxt(tm.v)+'kg'+(tm.manual?' (직접 계산)':tm.s?' ('+short(tm.d)+' '+fmt(tm.s.w)+'×'+tm.s.r+')':'')+' 기준 '+Math.round(T.pct*100)+'%예요.';
- if(tmSetsOf(e0,m))T=Object.assign({},T,{sets:tmSetsOf(e0,m)});
+ var m=isPlain(e0)?'':modeOf(k),T=tmT(e0,m),e=ec(e0,m),d=db.days[k],cus=d&&d.wo&&d.wo[e0.id]!=null,sl=sleepLv(k),why='1RM '+rmTxt(tm.v)+'kg'+(tm.manual?' (직접 계산)':tm.s?' ('+short(tm.d)+' '+fmt(tm.s.w)+'×'+tm.s.r+')':'')+' 기준 '+Math.round(T.pct*100)+'%예요.';
  var base=tm.v*T.pct,gapT=daysBetween(tm.d,k),pc=Math.round(T.pct*100),rmw='1RM '+rmTxt(tm.v)+'kg'+(tm.manual?' (직접 계산)':tm.s?' ('+short(tm.d)+' '+fmt(tm.s.w)+'×'+tm.s.r+')':'');
  var p={sets:T.sets,min:T.min,max:T.max},lcw=isLegEx(e0)?legCutWhy(k):'',cutWhy='';
  if((sl==='bad'||lcw)&&p.sets>=2){p.sets--;cutWhy=' '+(sl==='bad'?'잠이 부족해서':lcw)+' 본세트를 1개 줄였어요.'}
@@ -389,7 +391,8 @@ function tmRx(e0,k){var tm=tm1RM(e0,k);if(!tm||!(tm.v>0))return null;
  var lastSS=lastD?modeSets(lastD,e0.id,m):[],lastW=lastSS.length?Math.max.apply(null,lastSS.map(function(x){return x.w})):null,gapA=lastAny?daysBetween(lastAny,k):999;
  function missAt(ss,w){return ss.filter(function(x){return x.w===w}).reduce(function(a,x){return a+Math.max(0,T.tg-x.r)},0)}
  var t,why;
- if(lastW!=null&&lastW>0&&(daysBetween(lastD,k)<=14||gapA>14)){
+ var repAt=e0.repAt&&e0.repAt[m==='s'?'s':'h'],repNew=!!(repAt&&lastD&&lastD<repAt);
+ if(lastW!=null&&lastW>0&&!repNew&&(daysBetween(lastD,k)<=14||gapA>14)){
   var atL=lastSS.filter(function(x){return x.w===lastW}),miss=missAt(lastSS,lastW),full=miss===0&&atL.length>=Math.max(1,T.sets-1);
   var prevSS=prevD?modeSets(prevD,e0.id,m):[],prevW=prevSS.length?Math.max.apply(null,prevSS.map(function(x){return x.w})):null,prevMiss=prevW===lastW?missAt(prevSS,prevW):0;
   if(gapA>14){t=Math.max(snapNear(e,lastW*0.9),gapT<=gapA?snapNear(e,base*0.9):0);why=gapA+'일 만이라 지난번 무게에서 10% 낮췄어요.'}
@@ -399,7 +402,7 @@ function tmRx(e0,k){var tm=tm1RM(e0,k);if(!tm||!(tm.v>0))return null;
   else{t=lastW;why=miss?'지난번에 목표보다 '+miss+'회 모자라서 같은 무게로 한 번 더 해요. 다 채우면 다음에 올려요.':'지난번 무게 그대로 해요. 다 채우면 다음에 올려요.'}
   var t1=snapNear(e,base);if(tm.d>lastD&&gapT<=14&&t1>t){t=t1;why=rmw+'이 올라서 그 '+pc+'%로 올렸어요.'}
  }else{
-  t=snapNear(e,gapT>14?base*0.9:base);why=rmw+' 기준 '+pc+'%예요.'+(gapT>14?' '+gapT+'일 만이라 10% 낮췄어요.':'');
+  t=snapNear(e,gapT>14?base*0.9:base);why=(repNew?'목표 횟수를 '+T.tg+'회로 바꿔서 ':'')+rmw+' 기준 '+pc+'%예요.'+(gapT>14?' '+gapT+'일 만이라 10% 낮췄어요.':'');
  }
  why+=cutWhy;
  var W=cus?d.wo[e0.id]:t,delta=lastW!=null?fix(t-lastW):null,res=delta==null?'new':delta>0?'up':delta<0?'down':'keep';
@@ -411,7 +414,7 @@ function rx(e0,k){
  var tmx=tmRx(e0,k);if(tmx)return tmx;
  var m=isPlain(e0)?'':modeOf(k),e=ec(e0,m),st=progress(e0,k,m),d=db.days[k],cus=d&&d.wo&&d.wo[e.id]!=null,p=plan(e),sl=sleepLv(k);
  if(sl&&!cus&&st.res==='up'&&st.lastSets&&st.lastSets.length){st=Object.assign({},st,{t:st.lastSets[0].w,res:'keep',why:'잠 컨디션이 '+SLEEPT[sl]+'이라 오늘은 올리지 않고 지난번 무게로 해요. 다음에 성공하면 그때 올려요.'})}
- if(!isPlain(e0)&&tmSetsOf(e0,m))p={sets:tmSetsOf(e0,m),min:p.min,max:p.max};
+ if(!isPlain(e0)&&(tmSetsOf(e0,m)||tmRepsOf(e0,m))){var tq=tmT(e0,m);p={sets:tmSetsOf(e0,m)||p.sets,min:tmRepsOf(e0,m)?tq.min:p.min,max:tmRepsOf(e0,m)?tq.max:p.max}}
  var lcw=isLegEx(e0)?legCutWhy(k):'';
  if((sl==='bad'||lcw)&&p.sets>=2){p={sets:p.sets-1,min:p.min,max:p.max};st=Object.assign({},st,{why:st.why+' '+(sl==='bad'?'잠이 부족해서':lcw)+' 본세트를 1개 줄였어요.'})}
  var W=cus?d.wo[e.id]:st.t;
@@ -706,7 +709,7 @@ function vExEdit(){
  var pm=plateMode(b);if(!isAssist(b))h+='<div class="sectitle">원판 무게 계산</div><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+[['none','안 함'],['bar','바벨'],['plate','원판만']].map(function(t){var on=pm===t[0];return '<button data-a="plate-mode" data-v="'+t[0]+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+t[1]+'</button>'}).join('')+'</div><div class="note">'+(pm==='bar'?'봉 무게('+fmt(db.settings.bar||20)+'kg)를 빼고 한쪽에 끼울 원판 무게를 세트마다 보여줘요.':pm==='plate'?'레그프레스처럼 봉이 없는 기구예요. 적은 무게를 양쪽으로 나눠 한쪽 원판 무게를 보여줘요.':'덤벨·머신·케이블처럼 원판을 끼우지 않는 종목이에요.')+'</div>';
  var pl=isPlain(b),asv2=isAssist(b);
  if(pl||asv2)h+='<div class="sectitle">이렇게 운동해요</div><div class="note">'+(asv2?'보조 기구 종목은 1RM 대신 횟수로 진행해요.':'복근·카디오 종목은 1RM 대신 횟수로 진행해요.')+' 목표 횟수를 모두 채우면 다음에 '+(asv2?'보조 무게를 줄여요.':'무게를 올려요.')+'</div>';
- else{var tk=isIso(b)?'iso':'comp';h+='<div class="sectitle">이렇게 운동해요 · 1RM 기준 자동</div><div class="list">'+['h','s'].map(function(m){var T=TMT[m][tk];var ns=tmSetsOf(b,m)||T.sets;return '<div class="li" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px"><div class="t"><span style="color:'+(m==='s'?'#B4441C':'#1F55D6')+'">'+MODE[m]+'</span> 워크아웃에서</div><div style="font-size:14px">1RM의 <b>'+Math.round(T.pct*100)+'%</b> · <b>'+ns+'세트 × '+T.min+'~'+T.max+'회</b> · 휴식 '+(T.rest>=60&&T.rest%60===0?T.rest/60+'분':T.rest+'초')+'<div class="meta">기본 '+T.sets+'세트</div></div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+[2,3,4,5].map(function(n){var on=ns===n;return '<button data-a="tm-sets" data-m="'+m+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'세트</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="note">'+(isIso(b)?'고립 운동':'다관절 운동')+' 기준이에요. 무게와 횟수는 처방 1RM으로 정해지고, 본세트 수만 고를 수 있어요. 처음 하는 날은 직접 기록하면, 다음부터 그 기록으로 계산해요.</div>'}
+ else{var tk=isIso(b)?'iso':'comp';h+='<div class="sectitle">이렇게 운동해요 · 1RM 기준 자동</div><div class="list">'+['h','s'].map(function(m){var T0=TMT[m][tk],T=tmT(b,m);var ns=T.sets;return '<div class="li" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px"><div class="t"><span style="color:'+(m==='s'?'#B4441C':'#1F55D6')+'">'+MODE[m]+'</span> 워크아웃에서</div><div style="font-size:14px">1RM의 <b>'+Math.round(T.pct*100)+'%</b> · <b>'+ns+'세트 × '+T.min+'~'+T.max+'회</b> · 휴식 '+(T.rest>=60&&T.rest%60===0?T.rest/60+'분':T.rest+'초')+'</div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+[2,3,4,5].map(function(n){var on=ns===n;return '<button data-a="tm-sets" data-m="'+m+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'세트</button>'}).join('')+'</div><div class="meta">목표 횟수 (기본 '+T0.tg+'회 · 본세트 기본 '+T0.sets+'세트)</div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+Object.keys(REPT[m]).map(function(n){n=+n;var on=T.tg===n;return '<button data-a="tm-reps" data-m="'+m+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'회</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="note">'+(isIso(b)?'고립 운동':'다관절 운동')+' 기준이에요. 본세트 수와 목표 횟수를 고르면 무게(1RM의 %)는 목표 횟수에 맞춰 자동으로 정해져요. 처음 하는 날은 직접 기록하면, 다음부터 그 기록으로 계산해요.</div>'}
  var em=pl?'':(b.em==='s'?'s':'h'),M=b.M[em];b.em=em;
  h+='<div class="sectitle">덤벨 종목</div><div class="seg two">'+[['1','예'],['0','아니요']].map(function(m){var on=(m[0]==='1')===isDumbbell(b);return '<button data-a="dbset" data-v="'+m[0]+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+m[1]+'</button>'}).join('')+'</div>';
  h+=wSec(b);
@@ -1543,7 +1546,7 @@ function vRefs(){
 }
 
 /* =============== 헬스 커넥트 (앱에서만) =============== */
-var WEB_VER='v1.59',APP_VER='';
+var WEB_VER='v1.60',APP_VER='';
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.App&&Capacitor.Plugins.App.getInfo)Capacitor.Plugins.App.getInfo().then(function(i){APP_VER=i.version||'';if(typeof view!=='undefined'&&view==='me')render()}).catch(function(){})}catch(e){}
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SystemBars)Capacitor.Plugins.SystemBars.setStyle({style:'DARK',bar:'StatusBar'})}catch(e){}
 (function(){var sx=0,sy=0,on=null;
@@ -2168,7 +2171,7 @@ function saveEdit(stay,msg,noRead){
  if(!noRead)readEdit();var b=editBuf,o=exById(b.id);if(!o)return;
  var num=function(k,def,min){var v=parseFloat(b[k]);return isNaN(v)||v<min?def:v};
  var name=String(b.name||'').trim().slice(0,40);if(!name){toast('이름을 입력해 주세요.','err');return}
- o.memo=String(b.memo||'').slice(0,500);delete o.warmOn;if(b.tmSets)o.tmSets={h:b.tmSets.h||0,s:b.tmSets.s||0};var wlp=Array.isArray(b.wlist)?b.wlist:parseWl(b.wlist);if(wlp.length)o.wlist=wlp;else delete o.wlist;delete o.plain;if(b.assist===true||b.assist===false)o.assist=b.assist;if(parseFloat(b.rmW)>0){o.rmW=parseFloat(b.rmW);o.rmR=parseInt(b.rmR,10)||5}
+ o.memo=String(b.memo||'').slice(0,500);delete o.warmOn;if(b.tmSets)o.tmSets={h:b.tmSets.h||0,s:b.tmSets.s||0};if(b.tmReps){var orp=o.tmReps||{};['h','s'].forEach(function(mm){if((orp[mm]||0)!==(b.tmReps[mm]||0)){o.repAt=o.repAt||{};o.repAt[mm]=todayKey()}});o.tmReps={h:b.tmReps.h||0,s:b.tmReps.s||0}}var wlp=Array.isArray(b.wlist)?b.wlist:parseWl(b.wlist);if(wlp.length)o.wlist=wlp;else delete o.wlist;delete o.plain;if(b.assist===true||b.assist===false)o.assist=b.assist;if(parseFloat(b.rmW)>0){o.rmW=parseFloat(b.rmW);o.rmR=parseInt(b.rmR,10)||5}
  if(isCardio(o)){o.name=name;o.cat=b.cat;o.memo=String(b.memo||'').slice(0,500);editBuf=null;save();toasts.push({m:'저장했어요.',k:'ok'});var eb=exBack;exBack=null;go(eb||'#ex-'+o.id);return}
  o.name=name;o.cat=b.cat;if(b.warmN!=null){o.warmN=+b.warmN;o.warm=o.warmN>=4?'full':o.warmN>=1?'light':'none'}else o.warm=b.warm;if(b.plate){o.plate=b.plate;o.barbell=b.plate==='bar'}else if(b.barbell!=null)o.barbell=!!b.barbell;if(b.dumbbell!=null)o.dumbbell=!!b.dumbbell;if(b.cls)o.cls=b.cls;
  o.increment=fix(num('increment',2.5,0.25));o.failLimit=Math.round(num('failLimit',3,1));o.deloadPct=Math.min(50,num('deloadPct',10,0));
@@ -2378,6 +2381,7 @@ document.addEventListener('click',function(ev){
   case 'barbell':readEdit();editBuf.barbell=t.getAttribute('data-v')==='1';editBuf.plate=editBuf.barbell?'bar':'none';render();break;
   case 'plate-mode':readEdit();editBuf.plate=t.getAttribute('data-v');editBuf.barbell=editBuf.plate==='bar';render();break;
   case 'warm-skip':var wd=day(t.getAttribute('data-k'),true),wid=t.getAttribute('data-id');wd.nowarm=wd.nowarm||{};if(wd.nowarm[wid])delete wd.nowarm[wid];else wd.nowarm[wid]=true;save();render();qt(wd.nowarm[wid]?'오늘은 웜업 없이 해요':'웜업을 다시 넣었어요');break;
+  case 'tm-reps':readEdit();editBuf.tmReps=editBuf.tmReps||{};editBuf.tmReps[t.getAttribute('data-m')]=+t.getAttribute('data-v');render();break;
   case 'tm-sets':readEdit();editBuf.tmSets=editBuf.tmSets||{};editBuf.tmSets[t.getAttribute('data-m')]=+t.getAttribute('data-v');render();break;
   case 'warmset':readEdit();var wv=+t.getAttribute('data-v'),wem=editBuf.em||'';if(editBuf.M&&editBuf.M[wem])editBuf.M[wem].warmN=wv;if(!wem)editBuf.warmN=wv;render();break;
   case 'ex-save':saveEdit();break;
