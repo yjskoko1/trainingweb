@@ -370,7 +370,9 @@ function warmups(e,W,m){
 var TMT={s:{comp:{pct:0.85,sets:3,min:3,max:5,tg:5,rest:180},iso:{pct:0.75,sets:3,min:8,max:10,tg:10,rest:90}},h:{comp:{pct:0.70,sets:4,min:8,max:12,tg:10,rest:120},iso:{pct:0.65,sets:3,min:10,max:15,tg:12,rest:75}}};
 var REPT={h:{8:{min:6,max:10,pct:0.75},10:{min:8,max:12,pct:0.70},12:{min:10,max:15,pct:0.65},15:{min:12,max:20,pct:0.60}},s:{3:{min:2,max:4,pct:0.88},5:{min:3,max:5,pct:0.85},8:{min:6,max:10,pct:0.78},10:{min:8,max:10,pct:0.75}}};
 function tmRepsOf(e,m){var mm=m==='s'?'s':'h',v=e&&e.tmReps&&e.tmReps[mm];return v&&REPT[mm][v]?+v:0}
-function tmT(e,m){var mm=m==='s'?'s':'h',T=Object.assign({},TMT[mm][isIso(e)?'iso':'comp']),r=tmRepsOf(e,mm);if(r){var o=REPT[mm][r];T.min=o.min;T.max=o.max;T.pct=o.pct;T.tg=r}var n=tmSetsOf(e,mm);if(n)T.sets=n;return T}
+function gymDef(mm){var st=db.settings||{},v=mm==='s'?st.defS:st.defH;return v||(mm==='h'?{sets:4,reps:12}:{sets:3,reps:0})}
+function tmBase(e,m){var mm=m==='s'?'s':'h',T=Object.assign({},TMT[mm][isIso(e)?'iso':'comp']),g=gymDef(mm);if(g.reps&&REPT[mm][g.reps]){var o=REPT[mm][g.reps];T.min=o.min;T.max=o.max;T.pct=o.pct;T.tg=+g.reps}if(g.sets)T.sets=+g.sets;return T}
+function tmT(e,m){var mm=m==='s'?'s':'h',T=tmBase(e,mm),r=tmRepsOf(e,mm);if(r){var o=REPT[mm][r];T.min=o.min;T.max=o.max;T.pct=o.pct;T.tg=r}var n=tmSetsOf(e,mm);if(n)T.sets=n;return T}
 var ISO_RE=/익스텐션|레그 ?컬|컬|레이즈|플라이|푸시 ?다운|킥백|크런치|카프|펙덱|풀오버|슈러그|리버스 ?플라이|페이스 ?풀|애덕션|어덕션|힙 ?어브|와이드 ?스쿼트 ?머신/;
 function isIso(e){if(e.cls==='iso')return true;if(e.cls==='comp'||e.cls==='core')return false;return ISO_RE.test(e.name||'')}
 /* 종목의 1RM: 최근 2번 운동(목적 상관없이) 중 더 좋은 날의 추정 1RM. 직접 계산해 넣은 값이 더 최근이면 그 값 */
@@ -390,23 +392,29 @@ function tmRx(e0,k){var tm=tm1RM(e0,k);if(!tm||!(tm.v>0))return null;
  var lastD=null,prevD=null,lastAny=null;sortedDates().forEach(function(dd){if(dd>=k)return;if(setsOn(dd,e0.id,false).length)lastAny=dd;if(modeSets(dd,e0.id,m).length){prevD=lastD;lastD=dd}});
  var lastSS=lastD?modeSets(lastD,e0.id,m):[],lastW=lastSS.length?Math.max.apply(null,lastSS.map(function(x){return x.w})):null,gapA=lastAny?daysBetween(lastAny,k):999;
  function missAt(ss,w){return ss.filter(function(x){return x.w===w}).reduce(function(a,x){return a+Math.max(0,T.tg-x.r)},0)}
- var t,why;
+ var t,why,tgR=T.tg;
  var repAt=e0.repAt&&e0.repAt[m==='s'?'s':'h'],repNew=!!(repAt&&lastD&&lastD<repAt);
  if(lastW!=null&&lastW>0&&!repNew&&(daysBetween(lastD,k)<=14||gapA>14)){
   var atL=lastSS.filter(function(x){return x.w===lastW}),miss=missAt(lastSS,lastW),full=miss===0&&atL.length>=Math.max(1,T.sets-1);
   var prevSS=prevD?modeSets(prevD,e0.id,m):[],prevW=prevSS.length?Math.max.apply(null,prevSS.map(function(x){return x.w})):null,prevMiss=prevW===lastW?missAt(prevSS,prevW):0;
+  var nx=stepUp(e,lastW),big=!isAssist(e0)&&nx>lastW&&(nx-lastW)/lastW>0.1,lastMin=atL.length?Math.min.apply(null,atL.map(function(x){return x.r})):0,enough=atL.length>=Math.max(1,T.sets-1),prevMin=prevW===lastW&&prevSS.length?Math.min.apply(null,prevSS.filter(function(x){return x.w===prevW}).map(function(x){return x.r})):99;
   if(gapA>14){t=Math.max(snapNear(e,lastW*0.9),gapT<=gapA?snapNear(e,base*0.9):0);why=gapA+'일 만이라 지난번 무게에서 10% 낮췄어요.'}
+  else if(big){var gp=Math.round((nx-lastW)/lastW*100);
+   if(enough&&lastMin>=T.max&&sl!=='bad'){t=nx;tgR=T.min;why='지난번에 '+fmt(lastW)+'kg으로 '+T.max+'회까지 다 채워서 '+fmt(nx)+'kg으로 올렸어요. '+T.min+'회부터 다시 늘려요.'}
+   else if(lastMin<T.min&&prevMin<T.min){t=stepDown(e,lastW);tgR=T.tg;why='2번 연속 '+T.min+'회를 못 채워서 한 칸 낮췄어요.'}
+   else{t=lastW;tgR=sl==='bad'?Math.max(T.min,Math.min(T.max,lastMin)):Math.max(T.min,Math.min(T.max,enough?lastMin+1:lastMin));why='다음 칸('+fmt(nx)+'kg)은 '+gp+'% 무거워서, '+fmt(lastW)+'kg으로 '+tgR+'회부터 늘려요. '+T.max+'회를 다 채우면 무게를 올려요.'}
+  }
   else if(full&&sl==='bad'){t=lastW;why='지난번에 목표를 다 채웠지만 잠이 부족해서 오늘은 올리지 않아요.'}
   else if(full){t=stepUp(e,lastW);why='지난번에 '+fmt(lastW)+'kg으로 '+T.tg+'회 × '+atL.length+'세트를 다 채워서 '+fmt(fix(t-lastW))+'kg 올렸어요.'}
   else if(miss>=3&&prevMiss>=3){t=stepDown(e,lastW);why='2번 연속 목표보다 3회 이상 모자라서 한 칸 낮췄어요.'}
   else{t=lastW;why=miss?'지난번에 목표보다 '+miss+'회 모자라서 같은 무게로 한 번 더 해요. 다 채우면 다음에 올려요.':'지난번 무게 그대로 해요. 다 채우면 다음에 올려요.'}
-  var t1=snapNear(e,base);if(tm.d>lastD&&gapT<=14&&t1>t){t=t1;why=rmw+'이 올라서 그 '+pc+'%로 올렸어요.'}
+  var t1=snapNear(e,base);if(tm.d>lastD&&gapT<=14&&t1>t){t=t1;tgR=T.tg;why=rmw+'이 올라서 그 '+pc+'%로 올렸어요.'}
  }else{
-  t=snapNear(e,gapT>14?base*0.9:base);why=(repNew?'목표 횟수를 '+T.tg+'회로 바꿔서 ':'')+rmw+' 기준 '+pc+'%예요.'+(gapT>14?' '+gapT+'일 만이라 10% 낮췄어요.':'');
+  var gq=Math.min(gapT,gapA);t=snapNear(e,gq>14?base*0.9:base);why=(repNew?'목표 횟수를 '+T.tg+'회로 바꿔서 ':'')+rmw+' 기준 '+pc+'%예요.'+(gq>14?' '+gq+'일 만이라 10% 낮췄어요.':'');
  }
  why+=cutWhy;
  var W=cus?d.wo[e0.id]:t,delta=lastW!=null?fix(t-lastW):null,res=delta==null?'new':delta>0?'up':delta<0?'down':'keep';
- var work=[];for(var i=0;i<p.sets;i++)work.push({w:W,r:T.tg});
+ var work=[];for(var i=0;i<p.sets;i++)work.push({w:W,r:tgR});
  var st={t:t,fail:0,res:res,why:why,last:lastD,lastSets:lastD?modeSets(lastD,e0.id,m):null};
  return{st:st,W:W,custom:cus,p:p,warm:noWarm(k,e0.id)?[]:warmups(e,W,m),work:work,delta:delta,mode:m,c:Object.assign({},e,{rest:T.rest}),tm:tm,pct:T.pct}}
 /* 오늘 처방: 웜업 + 본세트 */
@@ -709,7 +717,7 @@ function vExEdit(){
  var pm=plateMode(b);if(!isAssist(b))h+='<div class="sectitle">원판 무게 계산</div><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+[['none','안 함'],['bar','바벨'],['plate','원판만']].map(function(t){var on=pm===t[0];return '<button data-a="plate-mode" data-v="'+t[0]+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+t[1]+'</button>'}).join('')+'</div><div class="note">'+(pm==='bar'?'봉 무게('+fmt(db.settings.bar||20)+'kg)를 빼고 한쪽에 끼울 원판 무게를 세트마다 보여줘요.':pm==='plate'?'레그프레스처럼 봉이 없는 기구예요. 적은 무게를 양쪽으로 나눠 한쪽 원판 무게를 보여줘요.':'덤벨·머신·케이블처럼 원판을 끼우지 않는 종목이에요.')+'</div>';
  var pl=isPlain(b),asv2=isAssist(b);
  if(pl||asv2)h+='<div class="sectitle">이렇게 운동해요</div><div class="note">'+(asv2?'보조 기구 종목은 1RM 대신 횟수로 진행해요.':'복근·카디오 종목은 1RM 대신 횟수로 진행해요.')+' 목표 횟수를 모두 채우면 다음에 '+(asv2?'보조 무게를 줄여요.':'무게를 올려요.')+'</div>';
- else{var tk=isIso(b)?'iso':'comp';h+='<div class="sectitle">이렇게 운동해요 · 1RM 기준 자동</div><div class="list">'+['h','s'].map(function(m){var T0=TMT[m][tk],T=tmT(b,m);var ns=T.sets;return '<div class="li" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px"><div class="t"><span style="color:'+(m==='s'?'#B4441C':'#1F55D6')+'">'+MODE[m]+'</span> 워크아웃에서</div><div style="font-size:14px">1RM의 <b>'+Math.round(T.pct*100)+'%</b> · <b>'+ns+'세트 × '+T.min+'~'+T.max+'회</b> · 휴식 '+(T.rest>=60&&T.rest%60===0?T.rest/60+'분':T.rest+'초')+'</div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+[2,3,4,5].map(function(n){var on=ns===n;return '<button data-a="tm-sets" data-m="'+m+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'세트</button>'}).join('')+'</div><div class="meta">목표 횟수 (기본 '+T0.tg+'회 · 본세트 기본 '+T0.sets+'세트)</div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+Object.keys(REPT[m]).map(function(n){n=+n;var on=T.tg===n;return '<button data-a="tm-reps" data-m="'+m+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'회</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="note">'+(isIso(b)?'고립 운동':'다관절 운동')+' 기준이에요. 본세트 수와 목표 횟수를 고르면 무게(1RM의 %)는 목표 횟수에 맞춰 자동으로 정해져요. 처음 하는 날은 직접 기록하면, 다음부터 그 기록으로 계산해요.</div>'}
+ else{var tk=isIso(b)?'iso':'comp';h+='<div class="sectitle">이렇게 운동해요 · 1RM 기준 자동</div><div class="list">'+['h','s'].map(function(m){var T0=tmBase(b,m),T=tmT(b,m);var ns=T.sets;return '<div class="li" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px"><div class="t"><span style="color:'+(m==='s'?'#B4441C':'#1F55D6')+'">'+MODE[m]+'</span> 워크아웃에서</div><div style="font-size:14px">1RM의 <b>'+Math.round(T.pct*100)+'%</b> · <b>'+ns+'세트 × '+T.min+'~'+T.max+'회</b> · 휴식 '+(T.rest>=60&&T.rest%60===0?T.rest/60+'분':T.rest+'초')+'</div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+[2,3,4,5].map(function(n){var on=ns===n;return '<button data-a="tm-sets" data-m="'+m+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'세트</button>'}).join('')+'</div><div class="meta">목표 횟수 (기본 '+T0.tg+'회 · 본세트 기본 '+T0.sets+'세트)</div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+Object.keys(REPT[m]).map(function(n){n=+n;var on=T.tg===n;return '<button data-a="tm-reps" data-m="'+m+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'회</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="note">'+(isIso(b)?'고립 운동':'다관절 운동')+' 기준이에요. 본세트 수와 목표 횟수를 고르면 무게(1RM의 %)는 목표 횟수에 맞춰 자동으로 정해져요. 처음 하는 날은 직접 기록하면, 다음부터 그 기록으로 계산해요.</div>'}
  var em=pl?'':(b.em==='s'?'s':'h'),M=b.M[em];b.em=em;
  h+='<div class="sectitle">덤벨 종목</div><div class="seg two">'+[['1','예'],['0','아니요']].map(function(m){var on=(m[0]==='1')===isDumbbell(b);return '<button data-a="dbset" data-v="'+m[0]+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+m[1]+'</button>'}).join('')+'</div>';
  h+=wSec(b);
@@ -842,10 +850,11 @@ function vGuide(){
  function sec(title,items){return '<div class="sectitle">'+title+'</div><div class="list">'+items.map(function(it){return '<div class="li" style="align-items:flex-start;flex-direction:column;gap:4px"><div class="row" style="justify-content:flex-start;gap:8px">'+(it[0]?'<span class="badge '+it[0]+'">'+it[1]+'</span>':'<span class="t">'+it[1]+'</span>')+'</div><div style="font-size:14px;line-height:1.6;color:#33373C">'+it[2]+'</div></div>'}).join('')+'</div>'}
  h+=sec('본세트 무게',[
   ['b-new','1RM','종목마다 1RM 하나를 써요. 최근 2번 운동(근비대·근력 상관없이) 중 더 좋은 날의 본세트로 계산해요(Epley: 무게 × (1 + 횟수 ÷ 30), 15회 이하 세트만). 예: 스쿼트 110kg × 5회 → 1RM 약 128kg'],
-  ['b-up','근력','복합 운동은 1RM의 <b>85% · 3세트 × 3~5회</b>(목표 5회), 레그 익스텐션 같은 고립 운동은 <b>75% · 3세트 × 8~10회</b>(목표 10회)예요. 예: 1RM 128kg 스쿼트 → 110kg × 5회 × 3세트'],
-  ['b-up','근비대','복합 운동은 1RM의 <b>70% · 4세트 × 8~12회</b>(목표 10회), 고립 운동은 <b>65% · 3세트 × 10~15회</b>(목표 12회)예요. 예: 1RM 128kg 스쿼트 → 90kg × 10회 × 4세트'],
+  ['b-up','근력','기본은 <b>3세트 × 다관절 5회(1RM의 85%) · 고립 10회(75%)</b>예요.'],
+  ['b-up','근비대','기본은 <b>4세트 × 12회(1RM의 65%, 10~15회)</b>예요. 설정 → 헬스의 기본 세트·횟수에서 바꾸고, 종목마다 따로 바꿀 수도 있어요. 목표 횟수를 바꾸면 무게 %도 같이 바뀌어요.'],
   ['b-new','언제 1RM을 쓰나요','처음 근비대·근력을 시작할 때, 그리고 같은 목적으로 14일 넘게 안 했을 때 1RM × %로 무게를 정해요. 다른 목적에서 1RM이 더 올라 1RM 기준 무게가 더 무거우면 그 무게로 올려요.'],
   ['b-up','다 채우면','같은 목적 안에서는 지난번 기록으로 정해요. 모든 세트를 목표 횟수만큼 채우면 다음에 <b>한 칸 올려요</b>(바벨 +2.5kg, 덤벨·기구는 다음 무게). 잠이 나쁜 날은 올리지 않아요.'],
+  ['b-up','칸이 큰 기구','다음 무게가 지금보다 <b>10% 넘게</b> 무거우면(예: 70 → 78kg) 같은 무게로 횟수부터 늘려요. 범위 위쪽(예: 12회 목표면 15회)까지 다 채우면 무게를 올리고, 범위 아래쪽부터 다시 늘려요.'],
   ['b-keep','조금 모자라면','목표보다 모자란 세트가 있으면 <b>같은 무게로 한 번 더</b> 해요.'],
   ['b-down','많이 모자라면','2번 연속으로 목표보다 합계 3회 이상 모자라면 한 칸 낮춰요.'],
   ['b-down','오래 쉼','그 종목을 <b>14일이 넘게</b> 안 했으면 10% 낮춰서 다시 시작해요.'],
@@ -928,6 +937,7 @@ function vMe(){
  h+='<div class="sectitle" style="padding-top:12px">바벨 · 원판</div><div class="list"><div class="field"><label for="s-bar">빈 봉 무게</label><div style="display:flex;align-items:center;gap:6px"><input id="s-bar" type="number" min="0" step="0.5" value="'+db.settings.bar+'" data-s="bar"><span class="meta">kg</span></div></div></div>'+
   '<div class="list" style="margin-top:8px"><button class="li" data-a="plates-open"><div><div class="t" style="font-weight:500">헬스장에 있는 원판</div><div class="meta">'+((db.settings.plates||[]).slice().sort(function(a,b){return b-a}).map(fmt).join(', ')||'선택 안 함')+' kg</div></div>'+I.chev+'</button></div><div class="note" style="margin-bottom:6px">바벨 종목을 할 때 무게 아래에 "EACH SIDE 25kg"처럼 한쪽 무게와 끼울 원판이 표시돼요.</div>';
  h+='<div class="sectitle" style="padding-top:12px">덤벨</div><div class="list"><button class="li" data-a="dbs-open"><div style="min-width:0"><div class="t" style="font-weight:500">헬스장에 있는 덤벨</div><div class="meta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(dbList().map(fmt).join(', ')||'선택 안 함')+' kg</div></div>'+I.chev+'</button></div><div class="note">덤벨 종목은 무게를 올리거나 내릴 때 여기 있는 덤벨 무게로 맞춰요. 예: 14kg 다음은 16kg</div>';
+ h+='<div class="sectitle" style="padding-top:12px">기본 세트·횟수</div><div class="list">'+[['h','근비대',[8,10,12,15]],['s','근력',[0,3,5,8]]].map(function(t){var g=gymDef(t[0]);return '<div class="field" style="flex-direction:column;align-items:stretch;gap:8px"><label>'+t[1]+'</label><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+[2,3,4,5].map(function(n){var on=+g.sets===n;return '<button data-a="set-def" data-m="'+t[0]+'" data-k="sets" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+n+'세트</button>'}).join('')+'</div><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">'+t[2].map(function(n){var on=(+g.reps||0)===n;return '<button data-a="set-def" data-m="'+t[0]+'" data-k="reps" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+(n?n+'회':'5·10회')+'</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="note">모든 종목에 적용해요. 무게(1RM의 %)는 목표 횟수에 맞춰 자동으로 정해져요. 근력 "5·10회"는 다관절 5회, 고립 10회예요. 특정 종목만 다르게 하려면 종목 설정에서 바꿔요.</div>';
  h+='<div class="sectitle" style="padding-top:12px">웜업 세트 수</div><div class="list">'+[['h','근비대'],['s','근력']].map(function(t){var cur=gymWarm(t[0]);return '<div class="field" style="flex-direction:column;align-items:stretch;gap:8px"><label>'+t[1]+'</label><div class="seg" style="grid-template-columns:repeat(5,minmax(0,1fr))">'+[0,1,2,3,4].map(function(n){var on=cur===n;return '<button data-a="set-warm" data-m="'+t[0]+'" data-v="'+n+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'">'+(n?n+'세트':'없음')+'</button>'}).join('')+'</div></div>'}).join('')+'</div><div class="note">복근·카디오를 뺀 모든 종목에 적용해요. 웜업을 안 할 날은 운동 화면의 웜업 안하기를 누르면 그날 그 종목만 빠져요.</div>';
  var ro=!!db.settings.restOn;
  h+='<div class="list"><div class="field"><label for="s-rest-on">휴식 타이머</label><button id="s-rest-on" role="switch" aria-checked="'+ro+'" data-a="rest-toggle" style="width:60px;height:34px;border-radius:999px;border:none;background:'+(ro?'var(--ink)':'#C9CDD3')+';position:relative;flex-shrink:0"><span style="position:absolute;top:3px;left:'+(ro?'29px':'3px')+';width:28px;height:28px;border-radius:50%;background:#fff;transition:left .15s"></span><span class="sr">'+(ro?'켜짐':'꺼짐')+'</span></button></div>'+
@@ -980,7 +990,7 @@ var EASYT={recovery:1,easy:1,long:1,free:1};
 /* 처방 단위: 시간(기본) 또는 거리 */
 function timeOn(){return rset().unit!=='km'}
 /* 내 쉬운 러닝 평균 페이스(최근 45일, 심박 기준으로 달린 실제 기록) */
-function myEasyPace(k){var f=addDays(k,-45),v=db.run.runs.filter(function(r){return r.date>=f&&r.date<k&&+r.km>0&&+r.sec>0&&EASYT[rType(r)]}).map(function(r){return r.sec/r.km}).sort(function(a,b){return a-b});if(v.length>=2)return v[Math.floor(v.length/2)];var pr=predictions(k);return pr.ph?pr.ph+80:420}
+function myEasyPace(k){var f=addDays(k,-45),v=db.run.runs.filter(function(r){return r.date>=f&&r.date<k&&realRun(r)&&+r.sec>0&&EASYT[rType(r)]}).map(function(r){return r.sec/r.km}).sort(function(a,b){return a-b});if(v.length>=2)return v[Math.floor(v.length/2)];var pr=predictions(k);return pr.ph?pr.ph+80:420}
 function rxMin(x,k){if(!x||!x.km)return 0;var r5=function(m){return Math.max(5,Math.round(m/5)*5)};
  if(x.type==='tempo'&&x.tmin)return 20+x.tmin;
  if(x.type==='interval'&&x.reps){var p5=(x.pace?(x.pace[0]+x.pace[1])/2:300)/60;return r5(20+x.reps*p5+(x.reps-1)*2.5)}
@@ -1025,9 +1035,9 @@ function lastRace(k){var f=addDays(k||todayKey(),-180);return db.run.runs.filter
 function recRec(){var lr=lastRace();if(lr)return{km:+lr.km,sec:+lr.sec,race:lr.date};var s=rset();return s.recKm>0&&s.recSec>0?{km:+s.recKm,sec:+s.recSec}:null}
 function runsSorted(){return db.run.runs.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts})}
 function runsBefore(k){return db.run.runs.filter(function(r){return r.date<k})}
-function longest30(k){var from=addDays(k,-30),mx=0;db.run.runs.forEach(function(r){if(r.date>=from&&r.date<k&&r.km>mx)mx=+r.km});if(mx)return mx;
+function longest30(k){var from=addDays(k,-30),mx=0;db.run.runs.forEach(function(r){if(r.date>=from&&r.date<k&&realRun(r)&&r.km>mx)mx=+r.km});if(mx)return mx;
  /* 30일 넘게 쉬었으면 예전 최장 거리의 절반부터 다시 시작 */
- var past=db.run.runs.filter(function(r){return r.date<k&&r.km>0});if(past.length)return r1(Math.max.apply(null,past.map(function(r){return +r.km}))*0.5);
+ var past=db.run.runs.filter(function(r){return r.date<k&&realRun(r)});if(past.length)return r1(Math.max.apply(null,past.map(function(r){return +r.km}))*0.5);
  return +rset().longest||0}
 /* 하체 운동 뒤 남은 피로: 같은 날이면 'same', 전날이면 'next' (Doma 2017 Sports Med, Doma 2017 APNM) */
 /* 하체 본세트 수: 종아리 운동은 러닝 부담이 작아서 0.5세트로 세요 */
@@ -1046,7 +1056,7 @@ function legFat0(k){var rec=0,b=0,first=null;for(var i=1;i<=3;i++)rec+=legLoadDa
  if(!first||daysBetween(first,k)<14||b<3)return{r:null,rec:r1(rec),base:null};
  var base=b/28*3,r=Math.round(rec/base*10)/10;return{r:r,rec:r1(rec),base:r1(base),lv:r>=1.3?'high':r<0.8?'low':'ok'}}
 var FATLV={high:'높음',ok:'보통',low:'여유'};
-function breakDays(k){var past=db.run.runs.filter(function(r){return r.date<k&&r.km>0});if(!past.length)return 0;var last=past.reduce(function(a,r){return r.date>a?r.date:a},'');var g=daysBetween(last,k);return g>30?g:0}
+function breakDays(k){var past=db.run.runs.filter(function(r){return r.date<k&&realRun(r)});if(!past.length)return 0;var last=past.reduce(function(a,r){return r.date>a?r.date:a},'');var g=daysBetween(last,k);return g>30?g:0}
 function weekKm(k){var from=addDays(k,-6);return r1(db.run.runs.filter(function(r){return r.date>=from&&r.date<=k}).reduce(function(a,r){return a+(+r.km||0)},0))}
 function easyShare(k){var from=addDays(k,-27),rs=db.run.runs.filter(function(r){return r.date>=from&&r.date<=k});var t=rs.reduce(function(a,r){return a+(+r.km||0)},0);if(!t)return null;var e=rs.filter(function(r){return EASYT[rType(r)]}).reduce(function(a,r){return a+(+r.km||0)},0);return Math.round(e/t*100)}
 /* Tanda 2011: 최근 8주 주당 거리와 평균 페이스로 풀코스 예측 */
@@ -1085,7 +1095,11 @@ function rType(r){return runEff(r).t}
 function rLabel(r){var e=runEff(r);return RTYPE[e.t]+(e.chg?' (기록: '+RTYPE[r.type||'free']+')':'')}
 /* 러닝 단계: 시작 4주 안이고 최근 2주 평균 주간 거리가 20km 미만이면 기초 단계 */
 function fz0(k){var f=legFat(k);return f.lv}
-function runPhase(k){var s0=rset().since||'',f14=addDays(k,-14),km=0;db.run.runs.forEach(function(r){if(r.date>=f14&&r.date<k)km+=+r.km||0});var days=s0?daysBetween(s0,k):999;return{base:days<28&&km/2<20,days:days,wk:r1(km/2)}}
+/* 실제 달리기: 2km 이상이고 걷기(10분/km보다 느림)가 아닌 기록 */
+function realRun(r){var km=+r.km||0;return km>=2&&(!(+r.sec>0)||r.sec/km<=600)}
+function gapDays(k){var last='';db.run.runs.forEach(function(r){if(r.date<k&&realRun(r)&&r.date>last)last=r.date});return last?daysBetween(last,k):999}
+function restartDate(k){var ds=db.run.runs.filter(function(r){return r.date<k&&realRun(r)}).map(function(r){return r.date}).sort(),res='';for(var i=1;i<ds.length;i++)if(daysBetween(ds[i-1],ds[i])>=14)res=ds[i];return res}
+function runPhase(k){var s0=rset().since||'',f14=addDays(k,-14),km=0;db.run.runs.forEach(function(r){if(r.date>=f14&&r.date<k)km+=+r.km||0});var days=s0?daysBetween(s0,k):999,gd=gapDays(k),rs=restartDate(k),rest=gd>=14&&gd<999||!!(rs&&daysBetween(rs,k)<14&&gd<14);return{base:days<28&&km/2<20||rest,restart:rest,days:days,wk:r1(km/2)}}
 /* 지난 휴무(없으면 최근 3일) 이후 강도 훈련을 했는지 */
 function qRecent(k){var prev=null;for(var i=1;i<=10;i++){var d=addDays(k,-i);if(shiftOf(d)==='휴무'){prev=d;break}}if(!prev)prev=addDays(k,-3);
  return db.run.runs.some(function(r){var t=rType(r);return r.date>=prev&&r.date<k&&(QTX[t]||t==='long'||t==='race')})}
@@ -1138,21 +1152,23 @@ function runRx(k){
   o.why='기초 단계라 휴무를 번갈아 써요. 지난 휴무에 강도 훈련을 했으니 오늘은 쉬운 달리기, 다음 휴무에 강도 훈련이에요.';
  }else{
   var bph=runPhase(k).base,qs=bph?g.seq.filter(function(t){return t!=='interval'}):g.seq;if(!qs.length)qs=['long'];
-  if(bph)o.notes.push('기초 단계예요(처음 4주 또는 주간 20km 전까지). 휴무를 번갈아 강도 훈련을 하고, 인터벌은 본 단계부터 해요.');
+  if(bph)o.notes.push(runPhase(k).restart?'2주 넘게 쉬어서 기초 단계를 2주 다시 해요. 휴무를 번갈아 강도 훈련을 하고, 인터벌은 그 뒤부터 해요.':'기초 단계예요(처음 4주 또는 주간 20km 전까지). 휴무를 번갈아 강도 훈련을 하고, 인터벌은 본 단계부터 해요.');
   else if(runPhase(addDays(k,-3)).base)o.notes.push('기초 단계를 마쳤어요. 이제 휴무마다 강도 훈련을 해요.');
   var uq=qs.filter(function(t,i){return qs.indexOf(t)===i}),s0=rset().since||'',done={},n=0;runsBefore(k).forEach(function(r){if(r.date<s0)return;var t=rType(r);if(uq.indexOf(t)>=0){done[t]=(done[t]||0)+1;n++}});
   var nat=qs[n%qs.length],bs=-1e9;uq.forEach(function(t){var sh2=qs.filter(function(x){return x===t}).length/qs.length,pos=(qs.indexOf(t)-n%qs.length+qs.length)%qs.length,sc=sh2*(n+1)-(done[t]||0)-pos*0.001;if(sc>bs){bs=sc;o.type=t}});
   if(o.type!==nat)o.notes.push('최근에 '+RTYPE[o.type]+'을 못 해서 이번 휴무에 먼저 챙겨요.');
   if(o.type==='long'){
    var nl=countTypes(k,['long']),lastL=runsBefore(k).filter(function(r){return rType(r)==='long'}).sort(function(a,b){return a.date<b.date?1:-1})[0];
-   var base=lastL?+lastL.km:(L30||g.rec[1]+2),km=base*1.1,why=(lastL?'지난 롱런 ':'최근 4주 최장 거리 ')+r1(base)+'km에서 10% 늘렸어요.';
+   var base=lastL?+lastL.km:(L30||g.rec[1]+2),km=base*1.1,why=(lastL?'지난 롱런 ':'최근 4주 최장 거리 ')+r1(base)+'km에서 10% 늘렸어요.',gdL=gapDays(k);
+   if(gdL>30&&gdL<999){km=base*0.5;why=gdL+'일 쉬어서 '+(lastL?'지난 롱런':'최근 최장 거리')+' '+r1(base)+'km의 절반으로 다시 시작해요.'}else if(gdL>=14&&gdL<=30){km=base*0.75;why=gdL+'일 쉬어서 '+(lastL?'지난 롱런':'최근 최장 거리')+' '+r1(base)+'km의 75%로 다시 시작해요.'}else if(gdL>=10&&gdL<14){km=base*0.9;why=gdL+'일 쉬어서 '+(lastL?'지난 롱런':'최근 최장 거리')+' '+r1(base)+'km의 90%로 해요.'}
    if(taper<1){km=base;why='대회 전 테이퍼 기간이라 롱런을 줄여요.'}
+   else if(gdL>=10){}
    else if(nl>0&&nl%4===3){km=base*0.75;why='롱런 4번째마다 한 번은 25% 줄여서 회복해요.'}
    km=Math.min(km,g.longMax);var bd=breakDays(k);if(cap&&km>cap+0.05){km=cap;why=bd?bd+'일 만의 러닝이라 예전 최장 거리의 절반 정도부터 다시 시작해요.':why+' 최근 30일 최장 '+r1(L30)+'km의 10% 이내로 맞췄어요.'}
    o.km=Math.max(g.rec[1],rHalf(km));o.pace=ph?[ph+60,ph+90]:null;o.hr=hr(0.65,0.78);o.why=why;o.detail='처음부터 끝까지 대화할 수 있는 속도로 일정하게.';
    var gi=goalInfo(k);if(gi&&!runPhase(k).base&&nl%2===1&&!(nl>0&&nl%4===3)&&taper>=1&&!o.leg&&fz0(k)!=='high'){o.rp=gi.gp;o.rpFrac=0.18;o.detail='쉬운 강도로 달리다가 마지막 '+'{RP}'+'은 대회 목표 페이스('+fmtPace(gi.gp)+')로.';o.why+=' 이번 롱런은 마지막을 대회 페이스로 마무리해서, 지친 상태에서 대회 페이스를 익혀요.'}
   }else if(o.type==='tempo'){
-   var nt=countTypes(k,['tempo']),tmin=Math.min(40,20+5*nt),tk=pr.ph?r1(tmin*60/pr.ph):r1(tmin/5.5);
+   var nt=countTypes(k,['tempo']),tmin=gapDays(k)>=14||runPhase(k).restart?20:Math.min(40,20+5*nt),tk=pr.ph?r1(tmin*60/pr.ph):r1(tmin/5.5);
    var gi2=goalInfo(k);if(gi2&&(rset().goal==='half'||rset().goal==='full')&&!runPhase(k).base&&(nt%2===1||taper<1)){var rmin=taper<1?Math.max(10,Math.round(tmin*taper/5)*5):tmin+5;o.tmin=rmin;o.km=r1(4+rmin*60/gi2.gp);o.pace=[gi2.gp-3,gi2.gp+3];o.hr=hrL(0.95,1.0,0.85,0.9);o.rpT=1;o.detail='워밍업 2km → 대회 페이스 템포 '+rmin+'분 → 쿨다운 2km';o.why=taper<1?'대회 전이라 거리는 줄이고, 짧은 대회 페이스 구간으로 감각을 유지해요.':'대회 목표 페이스('+fmtPace(gi2.gp)+')로 조금 더 길게 달려 대회 페이스에 익숙해져요. 다음 템포는 다시 젖산역치 페이스예요.'}
    else{
    o.tmin=tmin;o.km=r1(4+tk);o.pace=pr.lt?[pr.lt-5,pr.lt+5]:pr.ph?[pr.ph-5,pr.ph+5]:null;o.hr=hrL(0.95,1.0,0.85,0.9);o.detail='워밍업 2km → 템포 '+tmin+'분 → 쿨다운 2km';o.why=(pr.lt?'젖산역치 페이스('+fmtPace(pr.lt)+') 근처':'하프마라톤 페이스 근처')+'에서 버티는 힘을 길러요. 템포 시간을 5분씩 늘려 최대 40분까지 가요.';}
@@ -1546,7 +1562,7 @@ function vRefs(){
 }
 
 /* =============== 헬스 커넥트 (앱에서만) =============== */
-var WEB_VER='v1.61',APP_VER='';
+var WEB_VER='v1.62',APP_VER='';
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.App&&Capacitor.Plugins.App.getInfo)Capacitor.Plugins.App.getInfo().then(function(i){APP_VER=i.version||'';if(typeof view!=='undefined'&&view==='me')render()}).catch(function(){})}catch(e){}
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SystemBars)Capacitor.Plugins.SystemBars.setStyle({style:'DARK',bar:'StatusBar'})}catch(e){}
 (function(){var sx=0,sy=0,on=null;
@@ -2196,6 +2212,7 @@ function fsP(){return window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.is
 async function bkWrite(name){var F=fsP();try{var pr=await F.checkPermissions();if(pr&&pr.publicStorage&&pr.publicStorage!=='granted')await F.requestPermissions()}catch(e){}
  await F.writeFile({path:BK_DIR+'/'+name,data:JSON.stringify(db),directory:'DOCUMENTS',encoding:'utf8',recursive:true})}
 async function bkList(){var F=fsP();try{var r=await F.readdir({path:BK_DIR,directory:'DOCUMENTS'});return (r.files||[]).map(function(f){return typeof f==='string'?f:f.name}).filter(function(n){return /^백업-.*\.json$/.test(n)}).sort().reverse()}catch(e){return []}}
+function gymDefMig(){if(!db||!db.settings||db.settings.defMig1)return;var tk=todayKey();(db.exercises||[]).forEach(function(e){if(isCardio(e))return;var hadS=e.tmReps&&e.tmReps.s,hadH=e.tmReps&&e.tmReps.h&&+e.tmReps.h!==12;delete e.tmSets;delete e.tmReps;if(!isIso(e)||hadH||hadS){e.repAt=e.repAt||{};if(!isIso(e)||hadH)e.repAt.h=tk;if(hadS)e.repAt.s=tk}});db.settings.defMig1=1;save()}
 var bkLastStr='',bkBusy=false;
 async function autoBackup(force){if(!fsP()||!db||bkBusy)return;db.settings=db.settings||{};if(db.settings.autoBk===false&&!force)return;var tk=todayKey(),cur=JSON.stringify(db);if(!force&&cur===bkLastStr)return;bkBusy=true;
  try{await bkWrite('백업-'+tk+'.json');bkLastStr=JSON.stringify(db);db.autoBkLast=tk;db.lastBackup=new Date().toISOString();db.autoBkErr='';save();
@@ -2206,7 +2223,7 @@ async function bkRestorePop(){var L=await bkList();
  modal('<h2>자동 백업에서 복원</h2><div class="meta">문서/트레이닝웹 폴더 · 최근 '+BK_KEEP+'개까지 보관해요</div><div class="list" style="max-height:55vh;overflow-y:auto">'+(L.length?L.map(function(n){var d=n.replace('백업-','').replace('.json','');return '<button class="li" data-a="bk-pick" data-v="'+esc(n)+'" style="width:100%;text-align:left"><div class="t">'+esc(pretty(d,{year:'numeric',month:'long',day:'numeric',weekday:'short'}))+'</div>'+I.chev+'</button>'}).join(''):'<div class="li" style="cursor:default"><span class="meta">이 앱이 만든 백업 파일이 없어요. 앱을 다시 깔았다면 아래 "백업 파일에서 복원"으로 폴더의 파일을 직접 골라 주세요.</span></div>')+'</div><button class="secondary" data-a="modal-close">닫기</button>')}
 async function bkPick(n){try{var r=await fsP().readFile({path:BK_DIR+'/'+n,directory:'DOCUMENTS',encoding:'utf8'});confirmRestore(typeof r.data==='string'?r.data:'')}catch(e){modal('<h2>파일을 못 열었어요</h2><div class="meta" style="line-height:1.6">앱을 다시 깔면 예전 앱이 만든 파일은 바로 읽을 수 없어요. 설정 → 공통 → <b>백업 파일에서 복원</b>을 눌러 문서/트레이닝웹 폴더에서 파일을 골라 주세요.</div><button class="secondary" data-a="modal-close">닫기</button>')}}
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(function(){autoBackup(false)},800);else autoBackup(false)});
-setTimeout(function(){autoBackup(false)},2500);
+setTimeout(function(){autoBackup(false)},2500);setTimeout(function(){try{gymDefMig();render()}catch(e){}},300);
 function doBackup(){
  if(fsP()){autoBackup(true);return}
  var data=JSON.stringify(db);
@@ -2397,6 +2414,7 @@ document.addEventListener('click',function(ev){
   case 'paste-ok':restoreFrom(document.getElementById('rs').value);break;
   case 'plates-open':plateSel={};(db.settings.plates||[]).forEach(function(p){plateSel[p]=true});modal('<h2>헬스장에 있는 원판</h2><div class="meta">있는 원판을 체크하세요. 한쪽에 끼울 원판을 계산할 때 써요.</div><div style="max-height:52vh;overflow-y:auto;border-top:1px solid var(--line)">'+ALLPLATES.map(function(p){var on=!!plateSel[p];return '<button class="pick'+(on?' on':'')+'" data-a="plate-t" data-v="'+p+'" aria-pressed="'+on+'"><span style="font-size:16px;font-weight:700">'+fmt(p)+' kg</span><span class="box" aria-hidden="true">'+(on?I.checkS:'')+'</span></button>'}).join('')+'</div><div class="btnrow"><button class="secondary" data-a="modal-close">취소</button><button class="primary" data-a="plates-save">완료</button></div>');break;
   case 'plate-t':var pv=t.getAttribute('data-v'),pon=!plateSel[pv];plateSel[pv]=pon;t.classList.toggle('on',pon);t.setAttribute('aria-pressed',String(pon));t.querySelector('.box').innerHTML=pon?I.checkS:'';break;
+  case 'set-def':var dm=t.getAttribute('data-m'),dk=t.getAttribute('data-k'),dkey=dm==='s'?'defS':'defH',gv=Object.assign({},gymDef(dm));gv[dk]=+t.getAttribute('data-v');db.settings[dkey]=gv;if(dk==='reps'){var tk2=todayKey();db.exercises.forEach(function(e){if(isCardio(e)||tmRepsOf(e,dm))return;e.repAt=e.repAt||{};e.repAt[dm]=tk2})}save();render();qt('세트·횟수를 바꿨어요');break;
   case 'set-warm':db.settings[t.getAttribute('data-m')==='s'?'warmS':'warmH']=+t.getAttribute('data-v');save();render();qt('웜업 세트 수를 바꿨어요');break;
   case 'dbs-open':plateSel={};dbList().forEach(function(p){plateSel[p]=true});modal('<h2>헬스장에 있는 덤벨</h2><div class="meta">있는 덤벨 무게(한 개 기준)를 체크하세요.</div><div style="max-height:52vh;overflow-y:auto;border-top:1px solid var(--line)">'+ALLDBS.map(function(p){var on=!!plateSel[p];return '<button class="pick'+(on?' on':'')+'" data-a="plate-t" data-v="'+p+'" aria-pressed="'+on+'"><span style="font-size:16px;font-weight:700">'+fmt(p)+' kg</span><span class="box" aria-hidden="true">'+(on?I.checkS:'')+'</span></button>'}).join('')+'</div><div class="btnrow"><button class="secondary" data-a="modal-close">취소</button><button class="primary" data-a="dbs-save">완료</button></div>');break;
   case 'dbs-save':db.settings.dbs=ALLDBS.filter(function(p){return plateSel[p]});save();modal('');render();qt('덤벨 무게를 저장했어요');break;
