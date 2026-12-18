@@ -1562,7 +1562,7 @@ function vRefs(){
 }
 
 /* =============== 헬스 커넥트 (앱에서만) =============== */
-var WEB_VER='v1.62',APP_VER='';
+var WEB_VER='v1.63',APP_VER='';
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.App&&Capacitor.Plugins.App.getInfo)Capacitor.Plugins.App.getInfo().then(function(i){APP_VER=i.version||'';if(typeof view!=='undefined'&&view==='me')render()}).catch(function(){})}catch(e){}
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SystemBars)Capacitor.Plugins.SystemBars.setStyle({style:'DARK',bar:'StatusBar'})}catch(e){}
 (function(){var sx=0,sy=0,on=null;
@@ -2212,7 +2212,8 @@ function fsP(){return window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.is
 async function bkWrite(name){var F=fsP();try{var pr=await F.checkPermissions();if(pr&&pr.publicStorage&&pr.publicStorage!=='granted')await F.requestPermissions()}catch(e){}
  await F.writeFile({path:BK_DIR+'/'+name,data:JSON.stringify(db),directory:'DOCUMENTS',encoding:'utf8',recursive:true})}
 async function bkList(){var F=fsP();try{var r=await F.readdir({path:BK_DIR,directory:'DOCUMENTS'});return (r.files||[]).map(function(f){return typeof f==='string'?f:f.name}).filter(function(n){return /^백업-.*\.json$/.test(n)}).sort().reverse()}catch(e){return []}}
-function gymDefMig(){if(!db||!db.settings||db.settings.defMig1)return;var tk=todayKey();(db.exercises||[]).forEach(function(e){if(isCardio(e))return;var hadS=e.tmReps&&e.tmReps.s,hadH=e.tmReps&&e.tmReps.h&&+e.tmReps.h!==12;delete e.tmSets;delete e.tmReps;if(!isIso(e)||hadH||hadS){e.repAt=e.repAt||{};if(!isIso(e)||hadH)e.repAt.h=tk;if(hadS)e.repAt.s=tk}});db.settings.defMig1=1;save()}
+function gymDefMig(){if(db&&db.settings&&!db.settings.defMig2){var tk0=todayKey();(db.exercises||[]).forEach(function(e){if((e.name==='EZ바 컬'||e.name==='라잉 트라이셉 익스텐션')&&e.cls!=='iso'){e.cls='iso';e.repAt=e.repAt||{};e.repAt.s=tk0}});db.settings.defMig2=1;save()}
+ if(!db||!db.settings||db.settings.defMig1)return;var tk=todayKey();(db.exercises||[]).forEach(function(e){if(isCardio(e))return;var hadS=e.tmReps&&e.tmReps.s,hadH=e.tmReps&&e.tmReps.h&&+e.tmReps.h!==12;delete e.tmSets;delete e.tmReps;if(!isIso(e)||hadH||hadS){e.repAt=e.repAt||{};if(!isIso(e)||hadH)e.repAt.h=tk;if(hadS)e.repAt.s=tk}});db.settings.defMig1=1;save()}
 var bkLastStr='',bkBusy=false;
 async function autoBackup(force){if(!fsP()||!db||bkBusy)return;db.settings=db.settings||{};if(db.settings.autoBk===false&&!force)return;var tk=todayKey(),cur=JSON.stringify(db);if(!force&&cur===bkLastStr)return;bkBusy=true;
  try{await bkWrite('백업-'+tk+'.json');bkLastStr=JSON.stringify(db);db.autoBkLast=tk;db.lastBackup=new Date().toISOString();db.autoBkErr='';save();
