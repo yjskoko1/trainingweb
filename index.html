@@ -467,12 +467,15 @@ function normWks(){var p=normProg();return p?progWks(p.id).filter(function(w){re
 function nextFor(k){return shiftOf(k)==='당번'&&dutyWks().length?nextWk(k,null,true):nextWk(k)}
 function dayOrder(k){
  var d=db.days[k],order=[];if(!d)return order;
- d.plan.forEach(function(id){var x=exById(id);if(x&&!x.deleted&&order.indexOf(id)<0)order.push(id)});
+ var wk=d.workout?wkById(d.workout):null,wi=function(id){var j=wk?wk.exIds.indexOf(id):-1;return j<0?1e4:j},pl=d.plan.map(function(id,i){return{id:id,i:i}});
+ if(wk)pl.sort(function(a,b){return wi(a.id)-wi(b.id)||a.i-b.i});
+ pl.forEach(function(o){var id=o.id,x=exById(id);if(x&&!x.deleted&&order.indexOf(id)<0)order.push(id)});
  d.sets.slice().sort(byTs).forEach(function(s){if(order.indexOf(s.exId)<0)order.push(s.exId)});
- /* 같은 부위끼리 모아서 보여줌 (처음 나온 부위 순서) */
- var co=[],cat=function(id){var x=exById(id);return x?x.cat:''};order.forEach(function(id){if(co.indexOf(cat(id))<0)co.push(cat(id))});
- return order.map(function(id,i){return{id:id,i:i}}).sort(function(a,b){return co.indexOf(cat(a.id))-co.indexOf(cat(b.id))||a.i-b.i}).map(function(x){return x.id});
+ /* 워크아웃(그날 목록)에 정한 순서 그대로 보여줌 */
+ return order;
 }
+/* 워크아웃 종목을 바꾸면 오늘 그 워크아웃 목록도 같은 순서로 맞춤 (기록한 종목은 남김) */
+function syncPlanToWk(w){if(!w)return;var k=todayKey(),d=db.days[k];if(!d||d.workout!==w.id)return;var ids=w.exIds.filter(function(x){var e=exById(x);return e&&!e.deleted});var extra=d.plan.filter(function(x){return ids.indexOf(x)<0&&(setsOn(k,x).length||!w._had||w._had.indexOf(x)<0)});d.plan=ids.concat(extra)}
 
 /* =============== rest timer =============== */
 var rest={end:0,iv:null,ac:null};
@@ -1569,7 +1572,7 @@ function vRefs(){
 }
 
 /* =============== 헬스 커넥트 (앱에서만) =============== */
-var WEB_VER='v1.65',APP_VER='';
+var WEB_VER='v1.66',APP_VER='';
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.App&&Capacitor.Plugins.App.getInfo)Capacitor.Plugins.App.getInfo().then(function(i){APP_VER=i.version||'';if(typeof view!=='undefined'&&view==='me')render()}).catch(function(){})}catch(e){}
 try{if(window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SystemBars)Capacitor.Plugins.SystemBars.setStyle({style:'DARK',bar:'StatusBar'})}catch(e){}
 (function(){var sx=0,sy=0,on=null;
@@ -2158,7 +2161,7 @@ function renderPicker(){
 function setPick(btn,on){picker.sel[btn.getAttribute('data-id')]=on;btn.classList.toggle('on',on);btn.setAttribute('aria-pressed',String(on));btn.querySelector('.box').innerHTML=on?I.checkS:''}
 function savePicker(){
  var ordered=[];
- if(picker.mode==='wk'){var w=wkById(param);if(w){ordered=w.exIds.filter(function(x){return picker.sel[x]});db.cats.forEach(function(c){liveEx().forEach(function(e){if(e.cat===c.id&&picker.sel[e.id]&&ordered.indexOf(e.id)<0)ordered.push(e.id)})});w.exIds=ordered}}
+ if(picker.mode==='wk'){var w=wkById(param);if(w){ordered=w.exIds.filter(function(x){return picker.sel[x]});db.cats.forEach(function(c){liveEx().forEach(function(e){if(e.cat===c.id&&picker.sel[e.id]&&ordered.indexOf(e.id)<0)ordered.push(e.id)})});w._had=w.exIds.slice();w.exIds=ordered;syncPlanToWk(w);delete w._had}}
  else{var d=day(curDate,true);ordered=d.plan.filter(function(x){return picker.sel[x]||setsOn(curDate,x).length});db.cats.forEach(function(c){liveEx().forEach(function(e){if(e.cat===c.id&&picker.sel[e.id]&&ordered.indexOf(e.id)<0)ordered.push(e.id)})});d.plan=ordered;cleanDay(curDate)}
  picker=null;save();modal('');render();
 }
@@ -2191,7 +2194,7 @@ function saveNewEx(){
  if(!e){if(n.type==='C'){e=mkCardio(name,n.cat)}else{var w=Math.max(0,parseFloat(n.w)||0),t=n.type==='B'?'D':n.type;e=mkEx(name,n.cat,t,+n.inc||2.5,w);if(n.type==='B'||w<=0)e.warm='none';if(n.type==='D')e.dumbbell=n.dbf!=null?n.dbf:/덤벨/.test(name)}db.exercises.push(e)}
  var where='';
  if(n.ctx==='day'){var d=day(curDate,true);if(d.plan.indexOf(e.id)<0)d.plan.push(e.id);where=(curDate===todayKey()?'오늘':'이날')+' 운동에'}
- else if(n.ctx==='wk'){var wk=wkById(param);if(wk&&wk.exIds.indexOf(e.id)<0)wk.exIds.push(e.id);where='워크아웃에'}
+ else if(n.ctx==='wk'){var wk=wkById(param);if(wk&&wk.exIds.indexOf(e.id)<0){wk.exIds.push(e.id);syncPlanToWk(wk)}where='워크아웃에'}
  var ctx0=n.ctx;newEx=null;save();modal('');if(!ctx0&&!dup&&!isCardio(e)&&view==='cat'){exBack='#cat-'+param;exEm='h';editBuf=null;go('#exedit-'+e.id)}
  toast(dup?'"'+name+'" 종목이 이미 있어서 그걸 썼어요.':'"'+name+'" 종목을 만들었어요'+(where?' · '+where+' 넣었어요.':'.'));
 }
@@ -2402,7 +2405,7 @@ document.addEventListener('click',function(ev){
   case 'prog-use':db.activeProg=id;save();var pu=progById(id);toast((pu?pu.name:'루틴')+'을(를) 사용해요. 오늘 탭에 이 루틴의 워크아웃이 나와요.');break;
   case 'prog-del':var pd=progById(param);if(pd)confirmSheet(esc(pd.name)+' 삭제','이 루틴과 안의 워크아웃 '+progWks(pd.id).length+'개가 지워져요. 종목과 운동 기록은 그대로 남아요.','삭제','prog-del-ok',pd.id);break;
   case 'prog-del-ok':db.workouts=db.workouts.filter(function(x){return x.prog!==id});db.programs=db.programs.filter(function(x){return x.id!==id});if(db.activeProg===id)db.activeProg=db.programs[0]?db.programs[0].id:'';save();modal('');go('#plan');qt('루틴을 지웠어요');break;
-  case 'wk-up':case 'wk-down':case 'wk-rm':var ww=wkById(param);if(ww){var live=wkEx(ww).map(function(x){return x.id}),ni=+t.getAttribute('data-n');if(a==='wk-rm')live.splice(ni,1);else{var j=a==='wk-up'?ni-1:ni+1;if(j>=0&&j<live.length){var tmp=live[ni];live[ni]=live[j];live[j]=tmp}}ww.exIds=live;save();render()}qt(a==='wk-rm'?'워크아웃에서 뺐어요':'순서를 바꿨어요');break;
+  case 'wk-up':case 'wk-down':case 'wk-rm':var ww=wkById(param);if(ww){var live=wkEx(ww).map(function(x){return x.id}),ni=+t.getAttribute('data-n');if(a==='wk-rm')live.splice(ni,1);else{var j=a==='wk-up'?ni-1:ni+1;if(j>=0&&j<live.length){var tmp=live[ni];live[ni]=live[j];live[j]=tmp}}ww._had=ww.exIds.slice();ww.exIds=live;syncPlanToWk(ww);delete ww._had;save();render()}qt(a==='wk-rm'?'워크아웃에서 뺐어요':'순서를 바꿨어요');break;
   case 'wk-del':var wd=wkById(id||param);if(wd)confirmSheet(esc(wd.name)+' 삭제','워크아웃만 지워지고 종목과 기록은 그대로예요.','삭제','wk-del-ok',wd.id);break;
   case 'wk-del-ok':var wdo=wkById(id),wpr=wdo?wdo.prog:'';db.workouts=db.workouts.filter(function(x){return x.id!==id});save();modal('');go(wpr?'#prog-'+wpr:'#plan');qt('워크아웃을 지웠어요');break;
   case 'rec-add':var c1=catById(param),it=(CATALOG[c1.name]||[]).filter(function(x){return x[0]===t.getAttribute('data-n')})[0];if(it){db.exercises.push(mkAny(it,c1.id));save();toast(it[0]+' 추가했어요.')}break;
@@ -2502,7 +2505,7 @@ document.addEventListener('submit',function(ev){
 function moveItem(kind,from,to){
  if(from===to)return;
  if(kind==='wkl'){var pl=progWks(param),a=pl.splice(from,1)[0];pl.splice(to,0,a);db.workouts=db.workouts.filter(function(x){return x.prog!==param}).concat(pl)}
- else if(kind==='wke'){var w=wkById(param);if(!w)return;var live=wkEx(w).map(function(x){return x.id});var b=live.splice(from,1)[0];live.splice(to,0,b);w.exIds=live}
+ else if(kind==='wke'){var w=wkById(param);if(!w)return;var live=wkEx(w).map(function(x){return x.id});var b=live.splice(from,1)[0];live.splice(to,0,b);w._had=w.exIds.slice();w.exIds=live;syncPlanToWk(w);delete w._had}
  save();render();
 }
 var drag=null,ordMode=null,ordHome=null,ordPending=null;
